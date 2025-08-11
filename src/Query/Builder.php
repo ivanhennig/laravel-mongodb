@@ -1863,52 +1863,6 @@ class Builder extends BaseBuilder
 
     private function aliasIdForQuery(array $values, bool $root = true): array
     {
-        if (array_key_exists('id', $values) && ($root || $this->connection->getRenameEmbeddedIdField())) {
-            if (array_key_exists('_id', $values) && $values['id'] !== $values['_id']) {
-                throw new InvalidArgumentException('Cannot have both "id" and "_id" fields.');
-            }
-
-            $values['_id'] = $values['id'];
-            unset($values['id']);
-        }
-
-        foreach ($values as $key => $value) {
-            if (! is_string($key)) {
-                continue;
-            }
-
-            // "->" arrow notation for subfields is an alias for "." dot notation
-            if (str_contains($key, '->')) {
-                $newkey = str_replace('->', '.', $key);
-                if (array_key_exists($newkey, $values) && $value !== $values[$newkey]) {
-                    throw new InvalidArgumentException(sprintf('Cannot have both "%s" and "%s" fields.', $key, $newkey));
-                }
-
-                $values[$newkey] = $value;
-                unset($values[$key]);
-                $key = $newkey;
-            }
-
-            // ".id" subfield are alias for "._id"
-            if (str_ends_with($key, '.id') && $this->connection->getRenameEmbeddedIdField()) {
-                $newkey = substr($key, 0, -3) . '._id';
-                if (array_key_exists($newkey, $values) && $value !== $values[$newkey]) {
-                    throw new InvalidArgumentException(sprintf('Cannot have both "%s" and "%s" fields.', $key, $newkey));
-                }
-
-                $values[$newkey] = $value;
-                unset($values[$key]);
-            }
-        }
-
-        foreach ($values as &$value) {
-            if (is_array($value)) {
-                $value = $this->aliasIdForQuery($value, false);
-            } elseif ($value instanceof DateTimeInterface) {
-                $value = new UTCDateTime($value);
-            }
-        }
-
         return $values;
     }
 
@@ -1923,44 +1877,6 @@ class Builder extends BaseBuilder
      */
     public function aliasIdForResult(array|object $values, bool $root = true): array|object
     {
-        if (is_array($values)) {
-            if (
-                array_key_exists('_id', $values) && ! array_key_exists('id', $values)
-                && ($root || $this->connection->getRenameEmbeddedIdField())
-            ) {
-                $values['id'] = $values['_id'];
-                unset($values['_id']);
-            }
-
-            foreach ($values as $key => $value) {
-                if ($value instanceof UTCDateTime) {
-                    $values[$key] = Date::instance($value->toDateTime())
-                        ->setTimezone(new DateTimeZone(date_default_timezone_get()));
-                } elseif (is_array($value) || is_object($value)) {
-                    $values[$key] = $this->aliasIdForResult($value, false);
-                }
-            }
-        }
-
-        if ($values instanceof stdClass) {
-            if (
-                property_exists($values, '_id') && ! property_exists($values, 'id')
-                && ($root || $this->connection->getRenameEmbeddedIdField())
-            ) {
-                $values->id = $values->_id;
-                unset($values->_id);
-            }
-
-            foreach (get_object_vars($values) as $key => $value) {
-                if ($value instanceof UTCDateTime) {
-                    $values->{$key} = Date::instance($value->toDateTime())
-                        ->setTimezone(new DateTimeZone(date_default_timezone_get()));
-                } elseif (is_array($value) || is_object($value)) {
-                    $values->{$key} = $this->aliasIdForResult($value, false);
-                }
-            }
-        }
-
         return $values;
     }
 }
